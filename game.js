@@ -57,10 +57,24 @@ const stations = [
 ];
 
 const obstacles = [
-  { x: 260, y: 190, w: 145, h: 22 },
-  { x: 555, y: 190, w: 145, h: 22 },
-  { x: 260, y: 310, w: 22, h: 145 },
-  { x: 678, y: 310, w: 22, h: 145 }
+  { x: 48, y: 238, w: 250, h: 18, type: "wall" },
+  { x: 662, y: 238, w: 250, h: 18, type: "wall" },
+  { x: 298, y: 48, w: 18, h: 208, type: "wall" },
+  { x: 644, y: 48, w: 18, h: 208, type: "wall" },
+  { x: 298, y: 284, w: 18, h: 208, type: "wall" },
+  { x: 644, y: 284, w: 18, h: 208, type: "wall" },
+  { x: 330, y: 260, w: 86, h: 58, type: "machine" },
+  { x: 544, y: 260, w: 86, h: 58, type: "machine" },
+  { x: 438, y: 338, w: 84, h: 34, type: "machine" }
+];
+
+const rooms = [
+  { x: 48, y: 48, w: 250, h: 190, name: "TURBINE HALL", code: "A-01", accent: "#66d9cf" },
+  { x: 662, y: 48, w: 250, h: 190, name: "SWITCHGEAR", code: "B-02", accent: "#ffb84d" },
+  { x: 316, y: 48, w: 328, h: 190, name: "CONTROL ROOM", code: "C-03", accent: "#b9ff3d" },
+  { x: 48, y: 256, w: 250, h: 236, name: "GENERATOR BAY", code: "A-04", accent: "#66d9cf" },
+  { x: 662, y: 256, w: 250, h: 236, name: "GRID EXCHANGE", code: "B-05", accent: "#ffb84d" },
+  { x: 316, y: 256, w: 328, h: 236, name: "POWER CORE", code: "C-06", accent: "#b9ff3d" }
 ];
 
 function resetGame() {
@@ -294,6 +308,41 @@ function drawGrid() {
   ctx.fillStyle = "#09110f";
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
+  rooms.forEach(room => {
+    ctx.fillStyle = "rgba(25, 42, 36, 0.42)";
+    ctx.fillRect(room.x, room.y, room.w, room.h);
+    ctx.strokeStyle = "rgba(164, 190, 178, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(room.x + 0.5, room.y + 0.5, room.w - 1, room.h - 1);
+
+    ctx.fillStyle = room.accent;
+    ctx.globalAlpha = 0.7;
+    ctx.fillRect(room.x + 12, room.y + 12, 30, 3);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "#83968f";
+    ctx.textAlign = "left";
+    ctx.font = "800 8px Segoe UI";
+    ctx.fillText(room.code, room.x + 48, room.y + 17);
+    ctx.fillStyle = "#c3d0cb";
+    ctx.font = "900 10px Segoe UI";
+    ctx.fillText(room.name, room.x + 12, room.y + 30);
+  });
+
+  ctx.save();
+  ctx.setLineDash([8, 7]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(102, 217, 207, 0.38)";
+  ctx.beginPath();
+  ctx.moveTo(145, 390);
+  ctx.lineTo(145, 238);
+  ctx.lineTo(480, 238);
+  ctx.lineTo(480, 135);
+  ctx.lineTo(805, 135);
+  ctx.lineTo(805, 390);
+  ctx.stroke();
+  ctx.restore();
+
   ctx.strokeStyle = "rgba(120, 155, 140, 0.08)";
   ctx.lineWidth = 1;
   for (let x = 24; x < WORLD.width; x += 24) {
@@ -315,12 +364,31 @@ function drawGrid() {
 
 function drawObstacles() {
   obstacles.forEach(rect => {
-    ctx.fillStyle = "#1b2824";
+    ctx.fillStyle = rect.type === "machine" ? "#26352f" : "#1b2824";
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    ctx.strokeStyle = "rgba(185, 255, 61, 0.22)";
+    ctx.strokeStyle = rect.type === "machine"
+      ? "rgba(102, 217, 207, 0.48)"
+      : "rgba(185, 255, 61, 0.22)";
     ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
-    ctx.fillStyle = "rgba(185, 255, 61, 0.12)";
-    ctx.fillRect(rect.x + 4, rect.y + 4, rect.w - 8, 3);
+
+    if (rect.type === "machine") {
+      ctx.fillStyle = "#111916";
+      ctx.fillRect(rect.x + 8, rect.y + 8, rect.w - 16, rect.h - 16);
+      ctx.fillStyle = "#66d9cf";
+      ctx.shadowColor = "#66d9cf";
+      ctx.shadowBlur = 8;
+      ctx.fillRect(rect.x + 14, rect.y + 14, 8, 8);
+      ctx.fillRect(rect.x + rect.w - 22, rect.y + 14, 8, 8);
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "rgba(185, 255, 61, 0.7)";
+      for (let x = rect.x + 30; x < rect.x + rect.w - 12; x += 14) {
+        ctx.fillRect(x, rect.y + rect.h - 12, 7, 3);
+      }
+    } else {
+      ctx.fillStyle = "rgba(185, 255, 61, 0.12)";
+      ctx.fillRect(rect.x + 4, rect.y + 4, rect.w - 8, 3);
+    }
   });
 }
 
@@ -350,16 +418,38 @@ function drawStations() {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(station.x, station.y, 9, 0, Math.PI * 2);
-    ctx.fillStyle = online ? "#b9ff3d" : "#ff6b52";
-    ctx.fill();
-
-    ctx.fillStyle = "#07110f";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "900 9px Segoe UI";
-    ctx.fillText(station.label, station.x, station.y);
+    if (station.label === "A") {
+      ctx.save();
+      ctx.translate(station.x, station.y);
+      ctx.rotate(pulse * (online ? 1.4 : 0.15));
+      ctx.strokeStyle = online ? "#b9ff3d" : "#ff6b52";
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.lineTo(13, -4);
+        ctx.lineTo(13, 4);
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (station.label === "B") {
+      ctx.fillStyle = online ? "#ffb84d" : "#ff6b52";
+      ctx.fillRect(station.x - 10, station.y - 9, 20, 18);
+      ctx.fillStyle = "#17261f";
+      ctx.fillRect(station.x - 6, station.y - 5, 12, 10);
+      ctx.fillStyle = online ? "#66d9cf" : "#ff6b52";
+      ctx.fillRect(station.x - 3, station.y - 7, 6, 14);
+    } else {
+      ctx.fillStyle = "#17261f";
+      ctx.fillRect(station.x - 12, station.y - 10, 24, 20);
+      ctx.strokeStyle = online ? "#b9ff3d" : "#ff6b52";
+      ctx.strokeRect(station.x - 12, station.y - 10, 24, 20);
+      ctx.fillStyle = online ? "#66d9cf" : "#ff6b52";
+      ctx.fillRect(station.x - 7, station.y - 5, 14, 3);
+      ctx.fillRect(station.x - 7, station.y + 2, 14, 3);
+    }
   });
 }
 
