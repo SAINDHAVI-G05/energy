@@ -26,6 +26,8 @@ const ui = {
   pauseIcon: document.getElementById("pauseIcon"),
   routingLoad: document.getElementById("routingLoad"),
   capacityWarning: document.getElementById("capacityWarning"),
+  failureBanner: document.getElementById("failureBanner"),
+  failureText: document.getElementById("failureText"),
   efficiencyText: document.getElementById("efficiencyText"),
   routingList: document.getElementById("routingList"),
   stageDescription: document.getElementById("stageDescription"),
@@ -56,6 +58,8 @@ let routeCapacity = 3.6;
 let capacityWarning = "";
 const storageCapacity = 100;
 let emergencyStorage = 40;
+let nextPowerFailure = 18;
+let failedMachineId = null;
 
 const player = {
   x: 480,
@@ -113,6 +117,9 @@ function resetGame() {
   blackoutTimer = selectedStage === "emergency" ? 45 : selectedStage === "medium" ? 60 : 75;
   routeCapacity = selectedStage === "emergency" ? 7.5 : selectedStage === "medium" ? 5.5 : 3.6;
   capacityWarning = "";
+  nextPowerFailure = selectedStage === "emergency" ? 8 : selectedStage === "medium" ? 12 : 20;
+  failedMachineId = null;
+  if (ui.failureBanner) ui.failureBanner.classList.add("hidden");
   emergencyStorage = selectedStage === "emergency" ? 40 : 100;
   energy = 100;
   powerConsumption = 0.6;
@@ -130,6 +137,7 @@ function resetGame() {
   stations.forEach(station => { station.integrity = 100; });
   machines.forEach(machine => {
     machine.powered = ["oxygen", "lights", "security", "grid"].includes(machine.id);
+    machine.failed = false;
   });
   if (ui.stageNameText) {
     ui.stageNameText.textContent = selectedStage === "emergency"
@@ -252,12 +260,13 @@ function updateRoutingUI() {
       const machine = machines.find(item => item.id === button.dataset.machine);
       if (!machine) return;
       button.classList.toggle("active", machine.powered);
+      button.classList.toggle("failed", machine.failed);
       button.setAttribute("aria-checked", String(machine.powered));
       button.setAttribute("aria-label", `Turn ${machine.name} ${machine.powered ? "off" : "on"}`);
     });
   }
   machines.forEach(machine => {
-    if (machine.powered) routeLoad += machine.load;
+    if (machine.powered && !machine.failed) routeLoad += machine.load;
   });
   if (ui.routingLoad) {
     ui.routingLoad.textContent = `${routeLoad.toFixed(1)} / ${routeCapacity.toFixed(1)} MW`;
@@ -268,7 +277,8 @@ function updateRoutingUI() {
         : "#66d9cf";
   }
   if (ui.capacityWarning) {
-    const routeLoad = machines.reduce((sum, machine) => sum + (machine.powered ? machine.load : 0), 0);
+    const routeLoad = machines.reduce((sum, machine) =>
+      sum + (machine.powered && !machine.failed ? machine.load : 0), 0);
     ui.capacityWarning.textContent = capacityWarning || (routeLoad >= routeCapacity
       ? "AT GRID LIMIT"
       : routeLoad >= routeCapacity * 0.85
@@ -282,16 +292,61 @@ function updateRoutingUI() {
   }
 }
 
+function triggerRandomFailure() {
+  if (state !== "playing") return;
+  const candidates = machines.filter(machine => machine.powered && !machine.failed);
+  if (candidates.length === 0) return;
+  const machine = candidates[Math.floor(Math.random() * candidates.length)];
+  machine.failed = true;
+  machine.powered = false;
+  failedMachineId = machine.id;
+  energy = Math.max(0, energy - (selectedStage === "emergency" ? 8 : 5));
+
+  if (selectedStage !== "starter") {
+    const station = stations[Math.floor(Math.random() * stations.length)];
+    station.integrity = Math.max(0, station.integrity - 18);
+  }
+
+  if (ui.failureBanner && ui.failureText) {
+    ui.failureText.textContent = `${machine.name} — Press R to repair`;
+    ui.failureBanner.classList.remove("hidden");
+  }
+  screenShake = 10;
+  updateRoutingUI();
+}
+
+function repairFailedSystem() {
+  if (!failedMachineId) return;
+  const machine = machines.find(item => item.id === failedMachineId);
+  if (!machine) return;
+  const repairCost = selectedStage === "emergency" ? 8 : 5;
+  if (energy >= repairCost) {
+    energy -= repairCost;
+    machine.failed = false;
+    machine.powered = true;
+    failedMachineId = null;
+    if (ui.failureBanner) ui.failureBanner.classList.add("hidden");
+  }
+  capacityWarning = "";
+  updateRoutingUI();
+}
+
 function toggleMachine(machineId) {
   const machine = machines.find(item => item.id === machineId);
   if (!machine) return;
+  if (machine.failed) {
+    capacityWarning = `${machine.name} is failed — press R to repair`;
+    updateRoutingUI();
+    return;
+  }
   if (selectedStage === "emergency" && machine.priority <= 3) {
     capacityWarning = `${machine.name} is protected by emergency priority`;
     updateRoutingUI();
     return;
   }
   if (!machine.powered) {
-    const activeLoad = machines.reduce((sum, item) => sum + (item.powered ? item.load : 0), 0);
+    const activeLoad = machines.reduce((sum, item) =>
+      sum + (item.powered && !item.failed ? item.load : 0), 0);
     if (activeLoad + machine.load > routeCapacity) {
       capacityWarning = `${machine.name} needs ${machine.load.toFixed(1)} MW — budget full`;
       if (state === "playing") screenShake = 6;
@@ -370,6 +425,13 @@ function update(dt) {
   elapsed += dt;
   pulse += dt;
   blackoutTimer -= dt;
+  nextPowerFailure -= dt;
+  if (selectedStage !== "starter" && nextPowerFailure <= 0 && !failedMachineId) {
+    triggerRandomFailure();
+    nextPowerFailure = selectedStage === "emergency"
+      ? 9 + Math.random() * 7
+      : 14 + Math.random() * 9;
+  }
 
   let dx = 0;
   let dy = 0;
@@ -397,7 +459,8 @@ function update(dt) {
       if (machine.priority >= 4) machine.powered = false;
     });
   }
-  powerConsumption += machines.reduce((sum, machine) => sum + (machine.powered ? machine.load : 0), 0);
+  powerConsumption += machines.reduce((sum, machine) =>
+    sum + (machine.powered && !machine.failed ? machine.load : 0), 0);
   if (machines.find(machine => machine.id === "elevator")?.powered) powerConsumption -= 0.25;
 
   const nextX = player.x + dx * speed * dt;
@@ -593,7 +656,7 @@ function drawObstacles() {
 
     if (rect.type === "machine") {
       const machine = machines.find(item => item.id === rect.machineId);
-      const powered = machine ? machine.powered : false;
+      const powered = machine ? machine.powered && !machine.failed : false;
       ctx.fillStyle = "#111916";
       ctx.fillRect(rect.x + 8, rect.y + 8, rect.w - 16, rect.h - 16);
       ctx.fillStyle = powered ? "#66d9cf" : "#6f7d78";
@@ -813,11 +876,12 @@ function loop(timestamp) {
 
 window.addEventListener("keydown", event => {
   const key = event.key.toLower();
-  if (["w", "a", "s", "d", "e", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) {
+  if (["w", "a", "s", "d", "e", "r", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) {
     event.preventDefault();
   }
   keys[key] = true;
   if (key === "p" || key === "escape") togglePause();
+  if (key === "r") repairFailedSystem();
 });
 
 window.addEventListener("keyup", event => {
