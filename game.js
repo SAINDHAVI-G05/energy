@@ -70,6 +70,7 @@ const player = {
   angle: 0,
   invulnerable: 0,
   nearStation: null,
+  nearMachine: null,
   managing: false
 };
 
@@ -134,6 +135,7 @@ function resetGame() {
   player.y = 380;
   player.invulnerable = 0;
   player.nearStation = null;
+  player.nearMachine = null;
   player.managing = false;
   paused = false;
   ui.pauseIcon.textContent = "Ⅱ";
@@ -272,7 +274,9 @@ function updateRoutingUI() {
       button.classList.toggle("active", machine.powered);
       button.classList.toggle("failed", machine.failed);
       button.setAttribute("aria-checked", String(machine.powered));
-      button.setAttribute("aria-label", `Turn ${machine.name} ${machine.powered ? "off" : "on"}`);
+      button.setAttribute("aria-label", machine.failed
+        ? `${machine.name} failed; press R to repair`
+        : `Turn ${machine.name} ${machine.powered ? "off" : "on"}`);
     });
   }
   machines.forEach(machine => {
@@ -483,6 +487,17 @@ function update(dt) {
   if (!isBlocked(nextX, player.y, player.radius)) player.x = nextX;
   if (!isBlocked(player.x, nextY, player.radius)) player.y = nextY;
 
+  player.nearMachine = null;
+  obstacles.forEach(rect => {
+    if (rect.type !== "machine") return;
+    const centerX = rect.x + rect.w / 2;
+    const centerY = rect.y + rect.h / 2;
+    const distance = Math.hypot(player.x - centerX, player.y - centerY);
+    if (distance < 58) {
+      player.nearMachine = machines.find(machine => machine.id === rect.machineId) || null;
+    }
+  });
+
   player.nearStation = null;
   stations.forEach(station => {
     const decayRate = selectedStage === "emergency" ? 0.52 : selectedStage === "medium" ? 0.34 : 0.16;
@@ -523,7 +538,19 @@ function update(dt) {
     energy = Math.max(0, Math.min(reserveCapacity, energy + netPower * dt));
   }
 
-  if (player.nearStation) {
+  if (player.nearMachine) {
+    ui.interactionPrompt.classList.remove("hidden");
+    ui.interactionTitle.textContent = player.nearMachine.name.toUpperCase();
+    if (player.nearMachine.failed) {
+      ui.interactionDetail.textContent = "Machine failed — press R to repair";
+    } else if (selectedStage === "emergency" && player.nearMachine.priority <= 3) {
+      ui.interactionDetail.textContent = "Protected system — ON";
+    } else {
+      ui.interactionDetail.textContent = player.nearMachine.powered
+        ? `ON — press E to shut down`
+        : `OFF — press E to start`;
+    }
+  } else if (player.nearStation) {
     ui.interactionPrompt.classList.remove("hidden");
     ui.interactionTitle.textContent = `STATION ${player.nearStation.label}`;
     ui.interactionDetail.textContent = player.nearStation.integrity >= 100
@@ -684,6 +711,19 @@ function drawObstacles() {
       ctx.fillStyle = "rgba(185, 255, 61, 0.7)";
       for (let x = rect.x + 30; x < rect.x + rect.w - 12; x += 14) {
         ctx.fillRect(x, rect.y + rect.h - 12, 7, 3);
+      }
+
+      if (machine) {
+        ctx.fillStyle = machine.failed
+          ? "#ff6b52"
+          : powered
+            ? "#b9ff3d"
+            : "#9eaaa5";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.font = "900 8px Segoe UI";
+        ctx.fillText(machine.failed ? "FAILED" : powered ? "ON" : "OFF",
+          rect.x + rect.w / 2, rect.y - 8);
       }
     } else {
       ctx.fillStyle = "rgba(185, 255, 61, 0.12)";
@@ -897,6 +937,9 @@ window.addEventListener("keydown", event => {
   keys[key] = true;
   if (key === "p" || key === "escape") togglePause();
   if (key === "r") repairFailedSystem();
+  if (key === "e" && !event.repeat && player.nearMachine) {
+    toggleMachine(player.nearMachine.id);
+  }
 });
 
 window.addEventListener("keyup", event => {
