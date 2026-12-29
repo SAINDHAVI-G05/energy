@@ -230,7 +230,7 @@ function toggleMachine(machineId) {
 
 function updateUI() {
   const energyValue = Math.max(0, Math.ceil(energy));
-  ui.energyText.textContent = `${energyValue}%`;
+  ui.energyText.textContent = `${energyValue} / ${reserveCapacity}`;
   ui.energyBar.style.width = `${energyValue}%`;
   ui.energyBar.className = "meter-fill energy-fill";
   if (energyValue <= 25) ui.energyBar.classList.add("critical");
