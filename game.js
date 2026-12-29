@@ -37,7 +37,7 @@ let state = "menu";
 let paused = false;
 let lastTime = 0;
 let elapsed = 0;
-let blackoutTimer = 45;
+let blackoutTimer = 75;
 let energy = 100;
 let score = 0;
 let screenShake = 0;
@@ -172,7 +172,9 @@ function endGame(won) {
       : wastedPower
         ? "Task complete, but turn off the coolant pump and compressor to finish efficiently."
         : `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining and no wasted electricity.`
-    : "Your reserve ran out before the grid was restored.";
+    : blackoutTimer <= 0
+      ? "The survival timer expired before the grid was restored."
+      : "Your reserve ran out before the grid was restored.";
   ui.gameOverlay.classList.remove("hidden");
 }
 
@@ -237,7 +239,10 @@ function updateUI() {
   else if (energyValue <= 50) ui.energyBar.classList.add("warning");
 
   const seconds = Math.max(0, Math.ceil(blackoutTimer));
-  ui.timerText.textContent = `00:${String(seconds).padStart(2, "0")}`;
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  ui.timerText.textContent = `${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+  ui.timerText.style.color = seconds <= 15 ? "#ff6b52" : "#edf5f1";
   ui.scoreText.textContent = `${score} / ${coreTarget}`;
   const averageIntegrity = stations.reduce((sum, station) => sum + station.integrity, 0) / stations.length;
   ui.stationText.textContent = averageIntegrity >= 70 ? "ONLINE" : averageIntegrity >= 35 ? "UNSTABLE" : "CRITICAL";
@@ -282,10 +287,6 @@ function update(dt) {
   elapsed += dt;
   pulse += dt;
   blackoutTimer -= dt;
-
-  if (blackoutTimer <= 0) {
-    blackoutTimer = selectedStage === "medium" ? 60 : 75;
-  }
 
   let dx = 0;
   let dy = 0;
@@ -410,7 +411,7 @@ function update(dt) {
   if (selectedStage === "starter"
     ? score >= coreTarget && !hasWastedMachinePower()
     : score >= coreTarget) endGame(true);
-  else if (energy <= 0) endGame(false);
+  else if (energy <= 0 || blackoutTimer <= 0) endGame(false);
   updateUI();
 }
 
