@@ -24,7 +24,8 @@ const ui = {
   restartButton: document.getElementById("restartButton"),
   pauseButton: document.getElementById("pauseButton"),
   pauseIcon: document.getElementById("pauseIcon"),
-  routingLoad: document.getElementById("routingLoad")
+  routingLoad: document.getElementById("routingLoad"),
+  efficiencyText: document.getElementById("efficiencyText")
 };
 
 const WORLD = { width: 960, height: 540 };
@@ -138,10 +139,17 @@ function endGame(won) {
   state = won ? "won" : "lost";
   ui.endEyebrow.textContent = won ? "Sector 7 stabilized" : "Sector 7 emergency";
   ui.endTitle.textContent = won ? "GRID SAVED" : "GRID COLLAPSED";
+  const wastedPower = machines.some(machine => machine.id !== "grid" && machine.powered);
   ui.endMessage.textContent = won
-    ? `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining.`
+    ? wastedPower
+      ? "Task complete, but turn off the coolant pump and compressor to finish efficiently."
+      : `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining and no wasted electricity.`
     : "Your reserve ran out before the grid was restored.";
   ui.gameOverlay.classList.remove("hidden");
+}
+
+function hasWastedMachinePower() {
+  return machines.some(machine => machine.id !== "grid" && machine.powered);
 }
 
 function togglePause() {
@@ -189,6 +197,8 @@ function updateUI() {
   ui.stationText.textContent = averageIntegrity >= 70 ? "ONLINE" : averageIntegrity >= 35 ? "UNSTABLE" : "CRITICAL";
   ui.consumptionText.textContent = `${powerConsumption.toFixed(1)} / SEC`;
   updateRoutingUI();
+  ui.efficiencyText.textContent = hasWastedMachinePower() ? "WASTING POWER" : "EFFICIENCY PASS";
+  ui.efficiencyText.style.color = hasWastedMachinePower() ? "#ffb84d" : "#b9ff3d";
 
   if (energyValue <= 25) {
     ui.statusText.textContent = "GRID STATUS: CRITICAL";
@@ -345,7 +355,7 @@ function update(dt) {
     return particle.life > 0;
   });
 
-  if (score >= starterCoreTarget) endGame(true);
+  if (score >= starterCoreTarget && !hasWastedMachinePower()) endGame(true);
   else if (energy <= 0) endGame(false);
   updateUI();
 }
