@@ -112,7 +112,7 @@ canvas {
   left: 18px;
   right: 18px;
   display: grid;
-  grid-template-columns: minmax(180px, 280px) 130px 110px 130px 116px;
+  grid-template-columns: minmax(180px, 280px) 130px 110px 130px 116px 108px;
   gap: 10px;
   pointer-events: none;
 }
@@ -182,7 +182,8 @@ canvas {
 .timer-block,
 .score-block,
 .station-block,
-.consumption-block {
+.consumption-block,
+.stage-block {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -403,6 +404,10 @@ kbd {
   }
 
   .consumption-block {
+    display: none;
+  }
+
+  .stage-block {
     display: none;
   }
 

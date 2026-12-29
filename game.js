@@ -41,6 +41,7 @@ let cores = [];
 let hazards = [];
 let pulse = 0;
 const reserveCapacity = 100;
+const starterCoreTarget = 3;
 let powerConsumption = 0.6;
 let powerProduction = 0;
 
@@ -83,7 +84,7 @@ const rooms = [
 
 function resetGame() {
   elapsed = 0;
-  blackoutTimer = 45;
+  blackoutTimer = 75;
   energy = 100;
   powerConsumption = 0.6;
   powerProduction = 0;
@@ -102,15 +103,11 @@ function resetGame() {
   cores = [
     { x: 145, y: 145, radius: 10, collected: false, phase: 0 },
     { x: 815, y: 145, radius: 10, collected: false, phase: 1.2 },
-    { x: 145, y: 260, radius: 10, collected: false, phase: 2.4 },
-    { x: 815, y: 280, radius: 10, collected: false, phase: 3.6 },
-    { x: 480, y: 470, radius: 10, collected: false, phase: 4.8 }
+    { x: 480, y: 470, radius: 10, collected: false, phase: 2.4 }
   ];
 
   hazards = [
-    { x: 365, y: 262, radius: 18, vx: 42, vy: 0, range: 90, originX: 365 },
-    { x: 595, y: 350, radius: 18, vx: 0, vy: -38, range: 70, originY: 350 },
-    { x: 480, y: 245, radius: 18, vx: 32, vy: 32, range: 55, originX: 480, originY: 245 }
+    { x: 480, y: 245, radius: 14, vx: 24, vy: 24, range: 42, originX: 480, originY: 245 }
   ];
 
   updateUI();
@@ -152,7 +149,7 @@ function updateUI() {
 
   const seconds = Math.max(0, Math.ceil(blackoutTimer));
   ui.timerText.textContent = `00:${String(seconds).padStart(2, "0")}`;
-  ui.scoreText.textContent = `${score} / 5`;
+  ui.scoreText.textContent = `${score} / ${starterCoreTarget}`;
   const averageIntegrity = stations.reduce((sum, station) => sum + station.integrity, 0) / stations.length;
   ui.stationText.textContent = averageIntegrity >= 70 ? "ONLINE" : averageIntegrity >= 35 ? "UNSTABLE" : "CRITICAL";
   ui.consumptionText.textContent = `${powerConsumption.toFixed(1)} / SEC`;
@@ -190,7 +187,7 @@ function update(dt) {
   blackoutTimer -= dt;
 
   if (blackoutTimer <= 0) {
-    blackoutTimer = 45;
+    blackoutTimer = 75;
   }
 
   let dx = 0;
@@ -222,14 +219,14 @@ function update(dt) {
 
   player.nearStation = null;
   stations.forEach(station => {
-    station.integrity = Math.max(0, station.integrity - 0.42 * dt);
+    station.integrity = Math.max(0, station.integrity - 0.16 * dt);
 
     const distance = Math.hypot(player.x - station.x, player.y - station.y);
     if (distance < station.radius + player.radius + 16) {
       player.nearStation = station;
     }
     if (station.integrity > 20) {
-      powerProduction += 0.45;
+      powerProduction += 0.7;
     }
   });
 
@@ -260,7 +257,7 @@ function update(dt) {
       if (distance < core.radius + player.radius + 4) {
         core.collected = true;
         score++;
-        energy = Math.min(100, energy + 12);
+        energy = Math.min(100, energy + 15);
         screenShake = 8;
         for (let i = 0; i < 18; i++) {
           particles.push({
@@ -290,7 +287,7 @@ function update(dt) {
 
     if (player.invulnerable <= 0 &&
         Math.hypot(player.x - hazard.x, player.y - hazard.y) < player.radius + hazard.radius) {
-      energy -= 18;
+      energy -= 8;
       player.invulnerable = 1.2;
       screenShake = 12;
       const angle = Math.atan2(player.y - hazard.y, player.x - hazard.x);
@@ -311,7 +308,7 @@ function update(dt) {
     return particle.life > 0;
   });
 
-  if (score >= 5) endGame(true);
+  if (score >= starterCoreTarget) endGame(true);
   else if (energy <= 0) endGame(false);
   updateUI();
 }
