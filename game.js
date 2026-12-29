@@ -10,6 +10,10 @@ const ui = {
   scoreText: document.getElementById("scoreText"),
   statusText: document.getElementById("statusText"),
   statusDot: document.getElementById("statusDot"),
+  stationText: document.getElementById("stationText"),
+  interactionPrompt: document.getElementById("interactionPrompt"),
+  interactionTitle: document.getElementById("interactionTitle"),
+  interactionDetail: document.getElementById("interactionDetail"),
   startOverlay: document.getElementById("startOverlay"),
   gameOverlay: document.getElementById("gameOverlay"),
   endEyebrow: document.getElementById("endEyebrow"),
@@ -41,13 +45,15 @@ const player = {
   y: 380,
   radius: 13,
   angle: 0,
-  invulnerable: 0
+  invulnerable: 0,
+  nearStation: null,
+  managing: false
 };
 
 const stations = [
-  { x: 145, y: 390, radius: 28, phase: 0 },
-  { x: 805, y: 390, radius: 28, phase: 2 },
-  { x: 480, y: 135, radius: 28, phase: 4 }
+  { x: 145, y: 390, radius: 28, phase: 0, integrity: 100, label: "A" },
+  { x: 805, y: 390, radius: 28, phase: 2, integrity: 100, label: "B" },
+  { x: 480, y: 135, radius: 28, phase: 4, integrity: 100, label: "C" }
 ];
 
 const obstacles = [
@@ -67,8 +73,11 @@ function resetGame() {
   player.x = 480;
   player.y = 380;
   player.invulnerable = 0;
+  player.nearStation = null;
+  player.managing = false;
   paused = false;
   ui.pauseIcon.textContent = "Ⅱ";
+  stations.forEach(station => { station.integrity = 100; });
 
   cores = [
     { x: 145, y: 145, radius: 10, collected: false, phase: 0 },
@@ -124,6 +133,8 @@ function updateUI() {
   const seconds = Math.max(0, Math.ceil(blackoutTimer));
   ui.timerText.textContent = `00:${String(seconds).padStart(2, "0")}`;
   ui.scoreText.textContent = `${score} / 5`;
+  const averageIntegrity = stations.reduce((sum, station) => sum + station.integrity, 0) / stations.length;
+  ui.stationText.textContent = averageIntegrity >= 70 ? "ONLINE" : averageIntegrity >= 35 ? "UNSTABLE" : "CRITICAL";
 
   if (energyValue <= 25) {
     ui.statusText.textContent = "GRID STATUS: CRITICAL";
@@ -186,12 +197,36 @@ function update(dt) {
   if (!isBlocked(nextX, player.y, player.radius)) player.x = nextX;
   if (!isBlocked(player.x, nextY, player.radius)) player.y = nextY;
 
+  player.nearStation = null;
   stations.forEach(station => {
+    station.integrity = Math.max(0, station.integrity - 0.42 * dt);
+
     const distance = Math.hypot(player.x - station.x, player.y - station.y);
-    if (distance < station.radius + player.radius) {
-      energy = Math.min(100, energy + 8 * dt);
+    if (distance < station.radius + player.radius + 16) {
+      player.nearStation = station;
+    }
+    if (station.integrity > 20) {
+      energy = Math.min(100, energy + 1.25 * dt);
     }
   });
+
+  player.managing = Boolean(player.nearStation && keys.e && energy > 5);
+  if (player.managing) {
+    player.nearStation.integrity = Math.min(100, player.nearStation.integrity + 18 * dt);
+    energy = Math.max(0, energy - 5 * dt);
+  }
+
+  if (player.nearStation) {
+    ui.interactionPrompt.classList.remove("hidden");
+    ui.interactionTitle.textContent = `STATION ${player.nearStation.label}`;
+    ui.interactionDetail.textContent = player.nearStation.integrity >= 100
+      ? "Fully operational"
+      : player.managing
+        ? `Repairing — ${Math.ceil(player.nearStation.integrity)}%`
+        : `Integrity ${Math.ceil(player.nearStation.integrity)}% — hold E`;
+  } else {
+    ui.interactionPrompt.classList.add("hidden");
+  }
 
   cores.forEach(core => {
     if (!core.collected) {
@@ -291,24 +326,40 @@ function drawObstacles() {
 
 function drawStations() {
   stations.forEach(station => {
+    const online = station.integrity > 20;
     const glow = 0.5 + Math.sin(pulse * 2 + station.phase) * 0.15;
     ctx.beginPath();
     ctx.arc(station.x, station.y, station.radius + 12 + glow * 4, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(185, 255, 61, ${0.05 + glow * 0.04})`;
+    ctx.fillStyle = online
+      ? `rgba(185, 255, 61, ${0.05 + glow * 0.04})`
+      : "rgba(255, 107, 82, 0.08)";
     ctx.fill();
 
     ctx.beginPath();
     ctx.arc(station.x, station.y, station.radius, 0, Math.PI * 2);
     ctx.fillStyle = "#17261f";
     ctx.fill();
-    ctx.strokeStyle = "#b9ff3d";
+    ctx.strokeStyle = online ? "#b9ff3d" : "#ff6b52";
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.beginPath();
+    ctx.arc(station.x, station.y, station.radius - 5, -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * (station.integrity / 100));
+    ctx.strokeStyle = online ? "#66d9cf" : "#ff6b52";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.beginPath();
     ctx.arc(station.x, station.y, 9, 0, Math.PI * 2);
-    ctx.fillStyle = "#b9ff3d";
+    ctx.fillStyle = online ? "#b9ff3d" : "#ff6b52";
     ctx.fill();
+
+    ctx.fillStyle = "#07110f";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "900 9px Segoe UI";
+    ctx.fillText(station.label, station.x, station.y);
   });
 }
 
@@ -367,24 +418,42 @@ function drawPlayer() {
 
   ctx.beginPath();
   ctx.arc(0, 0, player.radius + 8, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(185, 255, 61, 0.07)";
+  ctx.fillStyle = player.managing
+    ? "rgba(102, 217, 207, 0.14)"
+    : "rgba(185, 255, 61, 0.07)";
   ctx.fill();
 
+  ctx.fillStyle = "#d7a36b";
+  ctx.fillRect(-4, -11, 8, 7);
+
+  ctx.fillStyle = "#edf5f1";
   ctx.beginPath();
-  ctx.moveTo(15, 0);
-  ctx.lineTo(-9, 10);
-  ctx.lineTo(-5, 0);
-  ctx.lineTo(-9, -10);
-  ctx.closePath();
+  ctx.arc(0, -10, 8, Math.PI, 0);
+  ctx.fill();
   ctx.fillStyle = "#b9ff3d";
-  ctx.shadowColor = "#b9ff3d";
-  ctx.shadowBlur = 12;
+  ctx.fillRect(-9, -13, 18, 4);
+
+  ctx.fillStyle = "#e9efe9";
+  ctx.beginPath();
+  ctx.moveTo(-9, -2);
+  ctx.lineTo(9, -2);
+  ctx.lineTo(7, 11);
+  ctx.lineTo(-7, 11);
+  ctx.closePath();
   ctx.fill();
 
+  ctx.fillStyle = "#293b35";
+  ctx.fillRect(-11, 1, 4, 10);
+  ctx.fillRect(7, 1, 4, 10);
+
   ctx.beginPath();
-  ctx.arc(0, 0, 5, 0, Math.PI * 2);
-  ctx.fillStyle = "#efffe0";
+  ctx.arc(0, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = "#66d9cf";
   ctx.fill();
+
+  ctx.fillStyle = "#b9ff3d";
+  ctx.fillRect(-5, 11, 3, 9);
+  ctx.fillRect(2, 11, 3, 9);
   ctx.restore();
 }
 
@@ -432,7 +501,7 @@ function loop(timestamp) {
 
 window.addEventListener("keydown", event => {
   const key = event.key.toLower();
-  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) {
+  if (["w", "a", "s", "d", "e", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) {
     event.preventDefault();
   }
   keys[key] = true;
