@@ -237,6 +237,19 @@ canvas {
   letter-spacing: 0.06em;
 }
 
+.machine-switch > span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.switch-cost {
+  color: #66d9cf;
+  font-size: 7px;
+  font-weight: 800;
+}
+
 .machine-switch strong {
   min-width: 34px;
   border-radius: 2px;

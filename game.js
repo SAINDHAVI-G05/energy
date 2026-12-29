@@ -75,9 +75,9 @@ const obstacles = [
 ];
 
 const machines = [
-  { id: "pump", name: "Coolant Pump", load: 0.8, powered: false },
-  { id: "compressor", name: "Air Compressor", load: 1.2, powered: false },
-  { id: "grid", name: "Grid Inverter", load: 1.6, powered: true }
+  { id: "pump", name: "Coolant Pump", load: 0.8, activationCost: 4, powered: false },
+  { id: "compressor", name: "Air Compressor", load: 1.2, activationCost: 6, powered: false },
+  { id: "grid", name: "Grid Inverter", load: 1.6, activationCost: 8, powered: true }
 ];
 
 const rooms = [
@@ -157,6 +157,8 @@ function updateRoutingUI() {
     const active = machine ? machine.powered : false;
     button.classList.toggle("active", active);
     button.querySelector("strong").textContent = active ? "ON" : "OFF";
+    const costLabel = button.querySelector(".switch-cost");
+    if (costLabel) costLabel.textContent = `${machine.load.toFixed(1)} MW`;
     if (active) routeLoad += machine.load;
   });
   if (ui.routingLoad) ui.routingLoad.textContent = `${routeLoad.toFixed(1)} MW`;
@@ -166,6 +168,9 @@ function toggleMachine(machineId) {
   const machine = machines.find(item => item.id === machineId);
   if (!machine) return;
   machine.powered = !machine.powered;
+  if (machine.powered && state === "playing") {
+    energy = Math.max(0, energy - machine.activationCost);
+  }
   updateRoutingUI();
 }
 
