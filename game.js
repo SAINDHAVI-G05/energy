@@ -193,11 +193,13 @@ function updateRoutingUI() {
     if (ui.routingList.dataset.stage !== selectedStage) {
       ui.routingList.innerHTML = visibleMachines
         .map((machine, index) => `
-          <button class="machine-switch${machine.powered ? " active" : ""}" type="button" data-machine="${machine.id}">
+          <button class="machine-switch${machine.powered ? " active" : ""}" type="button" role="switch"
+            aria-checked="${machine.powered}" aria-label="Turn ${machine.name} ${machine.powered ? "off" : "on"}"
+            data-machine="${machine.id}">
             <span>${String(index + 1).padStart(2, "0")} ${machine.name.toUpperCase()}
               <small class="switch-cost">${machine.load.toFixed(1)} MW</small>
             </span>
-            <strong>${machine.powered ? "ON" : "OFF"}</strong>
+            <span class="toggle-track" aria-hidden="true"><span class="toggle-knob"></span></span>
           </button>
         `).join("");
       ui.routingList.dataset.stage = selectedStage;
@@ -206,7 +208,8 @@ function updateRoutingUI() {
       const machine = machines.find(item => item.id === button.dataset.machine);
       if (!machine) return;
       button.classList.toggle("active", machine.powered);
-      button.querySelector("strong").textContent = machine.powered ? "ON" : "OFF";
+      button.setAttribute("aria-checked", String(machine.powered));
+      button.setAttribute("aria-label", `Turn ${machine.name} ${machine.powered ? "off" : "on"}`);
     });
   }
   machines.forEach(machine => {
