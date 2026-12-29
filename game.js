@@ -25,7 +25,10 @@ const ui = {
   pauseButton: document.getElementById("pauseButton"),
   pauseIcon: document.getElementById("pauseIcon"),
   routingLoad: document.getElementById("routingLoad"),
-  efficiencyText: document.getElementById("efficiencyText")
+  efficiencyText: document.getElementById("efficiencyText"),
+  routingList: document.getElementById("routingList"),
+  stageDescription: document.getElementById("stageDescription"),
+  stageNameText: document.getElementById("stageNameText")
 };
 
 const WORLD = { width: 960, height: 540 };
@@ -43,9 +46,10 @@ let cores = [];
 let hazards = [];
 let pulse = 0;
 const reserveCapacity = 100;
-const starterCoreTarget = 3;
+let coreTarget = 3;
 let powerConsumption = 0.6;
 let powerProduction = 0;
+let selectedStage = "starter";
 
 const player = {
   x: 480,
@@ -72,13 +76,17 @@ const obstacles = [
   { x: 644, y: 284, w: 18, h: 208, type: "wall" },
   { x: 330, y: 260, w: 86, h: 58, type: "machine", machineId: "pump" },
   { x: 544, y: 260, w: 86, h: 58, type: "machine", machineId: "compressor" },
-  { x: 438, y: 338, w: 84, h: 34, type: "machine", machineId: "grid" }
+  { x: 438, y: 338, w: 84, h: 34, type: "machine", machineId: "grid" },
+  { x: 110, y: 290, w: 70, h: 50, type: "machine", machineId: "reactor" },
+  { x: 780, y: 290, w: 70, h: 50, type: "machine", machineId: "elevator" }
 ];
 
 const machines = [
   { id: "pump", name: "Coolant Pump", load: 0.8, activationCost: 4, powered: false },
   { id: "compressor", name: "Air Compressor", load: 1.2, activationCost: 6, powered: false },
-  { id: "grid", name: "Grid Inverter", load: 1.6, activationCost: 8, powered: true }
+  { id: "grid", name: "Grid Inverter", load: 1.6, activationCost: 8, powered: true },
+  { id: "reactor", name: "Reactor Cooler", load: 2.0, activationCost: 10, powered: false },
+  { id: "elevator", name: "Service Elevator", load: 1.4, activationCost: 7, powered: false }
 ];
 
 const rooms = [
@@ -92,7 +100,8 @@ const rooms = [
 
 function resetGame() {
   elapsed = 0;
-  blackoutTimer = 75;
+  coreTarget = selectedStage === "medium" ? 5 : 3;
+  blackoutTimer = selectedStage === "medium" ? 60 : 75;
   energy = 100;
   powerConsumption = 0.6;
   powerProduction = 0;
@@ -107,20 +116,37 @@ function resetGame() {
   paused = false;
   ui.pauseIcon.textContent = "Ⅱ";
   stations.forEach(station => { station.integrity = 100; });
-  machines[0].powered = false;
-  machines[1].powered = false;
-  machines[2].powered = true;
+  machines.forEach((machine, index) => {
+    machine.powered = index === 2;
+  });
+  if (ui.stageNameText) {
+    ui.stageNameText.textContent = selectedStage === "medium" ? "MEDIUM" : "STARTER";
+  }
   updateRoutingUI();
 
-  cores = [
-    { x: 145, y: 145, radius: 10, collected: false, phase: 0 },
-    { x: 815, y: 145, radius: 10, collected: false, phase: 1.2 },
-    { x: 480, y: 470, radius: 10, collected: false, phase: 2.4 }
-  ];
+  cores = selectedStage === "medium"
+    ? [
+        { x: 145, y: 145, radius: 10, collected: false, phase: 0 },
+        { x: 815, y: 145, radius: 10, collected: false, phase: 1.2 },
+        { x: 145, y: 470, radius: 10, collected: false, phase: 2.4 },
+        { x: 815, y: 470, radius: 10, collected: false, phase: 3.6 },
+        { x: 480, y: 470, radius: 10, collected: false, phase: 4.8 }
+      ]
+    : [
+        { x: 145, y: 145, radius: 10, collected: false, phase: 0 },
+        { x: 815, y: 145, radius: 10, collected: false, phase: 1.2 },
+        { x: 480, y: 470, radius: 10, collected: false, phase: 2.4 }
+      ];
 
-  hazards = [
-    { x: 480, y: 245, radius: 14, vx: 24, vy: 24, range: 42, originX: 480, originY: 245 }
-  ];
+  hazards = selectedStage === "medium"
+    ? [
+        { x: 365, y: 262, radius: 16, vx: 42, vy: 0, range: 88, originX: 365 },
+        { x: 595, y: 350, radius: 16, vx: 0, vy: -38, range: 70, originY: 350 },
+        { x: 480, y: 245, radius: 16, vx: 32, vy: 32, range: 55, originX: 480, originY: 245 }
+      ]
+    : [
+        { x: 480, y: 245, radius: 14, vx: 24, vy: 24, range: 42, originX: 480, originY: 245 }
+      ];
 
   updateUI();
 }
@@ -141,9 +167,11 @@ function endGame(won) {
   ui.endTitle.textContent = won ? "GRID SAVED" : "GRID COLLAPSED";
   const wastedPower = machines.some(machine => machine.id !== "grid" && machine.powered);
   ui.endMessage.textContent = won
-    ? wastedPower
-      ? "Task complete, but turn off the coolant pump and compressor to finish efficiently."
-      : `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining and no wasted electricity.`
+    ? selectedStage === "medium"
+      ? `Medium grid restored. ${score} cores recovered with ${Math.ceil(energy)}% reserve remaining.`
+      : wastedPower
+        ? "Task complete, but turn off the coolant pump and compressor to finish efficiently."
+        : `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining and no wasted electricity.`
     : "Your reserve ran out before the grid was restored.";
   ui.gameOverlay.classList.remove("hidden");
 }
@@ -160,14 +188,29 @@ function togglePause() {
 
 function updateRoutingUI() {
   let routeLoad = 0;
-  document.querySelectorAll(".machine-switch").forEach(button => {
-    const machine = machines.find(item => item.id === button.dataset.machine);
-    const active = machine ? machine.powered : false;
-    button.classList.toggle("active", active);
-    button.querySelector("strong").textContent = active ? "ON" : "OFF";
-    const costLabel = button.querySelector(".switch-cost");
-    if (costLabel) costLabel.textContent = `${machine.load.toFixed(1)} MW`;
-    if (active) routeLoad += machine.load;
+  if (ui.routingList) {
+    const visibleMachines = machines.slice(0, selectedStage === "medium" ? 5 : 3);
+    if (ui.routingList.dataset.stage !== selectedStage) {
+      ui.routingList.innerHTML = visibleMachines
+        .map((machine, index) => `
+          <button class="machine-switch${machine.powered ? " active" : ""}" type="button" data-machine="${machine.id}">
+            <span>${String(index + 1).padStart(2, "0")} ${machine.name.toUpperCase()}
+              <small class="switch-cost">${machine.load.toFixed(1)} MW</small>
+            </span>
+            <strong>${machine.powered ? "ON" : "OFF"}</strong>
+          </button>
+        `).join("");
+      ui.routingList.dataset.stage = selectedStage;
+    }
+    ui.routingList.querySelectorAll(".machine-switch").forEach(button => {
+      const machine = machines.find(item => item.id === button.dataset.machine);
+      if (!machine) return;
+      button.classList.toggle("active", machine.powered);
+      button.querySelector("strong").textContent = machine.powered ? "ON" : "OFF";
+    });
+  }
+  machines.forEach(machine => {
+    if (machine.powered) routeLoad += machine.load;
   });
   if (ui.routingLoad) ui.routingLoad.textContent = `${routeLoad.toFixed(1)} MW`;
 }
@@ -192,13 +235,18 @@ function updateUI() {
 
   const seconds = Math.max(0, Math.ceil(blackoutTimer));
   ui.timerText.textContent = `00:${String(seconds).padStart(2, "0")}`;
-  ui.scoreText.textContent = `${score} / ${starterCoreTarget}`;
+  ui.scoreText.textContent = `${score} / ${coreTarget}`;
   const averageIntegrity = stations.reduce((sum, station) => sum + station.integrity, 0) / stations.length;
   ui.stationText.textContent = averageIntegrity >= 70 ? "ONLINE" : averageIntegrity >= 35 ? "UNSTABLE" : "CRITICAL";
   ui.consumptionText.textContent = `${powerConsumption.toFixed(1)} / SEC`;
   updateRoutingUI();
-  ui.efficiencyText.textContent = hasWastedMachinePower() ? "WASTING POWER" : "EFFICIENCY PASS";
-  ui.efficiencyText.style.color = hasWastedMachinePower() ? "#ffb84d" : "#b9ff3d";
+  if (selectedStage === "medium") {
+    ui.efficiencyText.textContent = `${machines.filter(machine => machine.powered).length} / 5 MACHINES`;
+    ui.efficiencyText.style.color = "#66d9cf";
+  } else {
+    ui.efficiencyText.textContent = hasWastedMachinePower() ? "WASTING POWER" : "EFFICIENCY PASS";
+    ui.efficiencyText.style.color = hasWastedMachinePower() ? "#ffb84d" : "#b9ff3d";
+  }
 
   if (energyValue <= 25) {
     ui.statusText.textContent = "GRID STATUS: CRITICAL";
@@ -233,7 +281,7 @@ function update(dt) {
   blackoutTimer -= dt;
 
   if (blackoutTimer <= 0) {
-    blackoutTimer = 75;
+    blackoutTimer = selectedStage === "medium" ? 60 : 75;
   }
 
   let dx = 0;
@@ -266,14 +314,15 @@ function update(dt) {
 
   player.nearStation = null;
   stations.forEach(station => {
-    station.integrity = Math.max(0, station.integrity - 0.16 * dt);
+    const decayRate = selectedStage === "medium" ? 0.34 : 0.16;
+    station.integrity = Math.max(0, station.integrity - decayRate * dt);
 
     const distance = Math.hypot(player.x - station.x, player.y - station.y);
     if (distance < station.radius + player.radius + 16) {
       player.nearStation = station;
     }
     if (station.integrity > 20) {
-      powerProduction += 0.7;
+      powerProduction += selectedStage === "medium" ? 0.55 : 0.7;
     }
   });
 
@@ -355,7 +404,9 @@ function update(dt) {
     return particle.life > 0;
   });
 
-  if (score >= starterCoreTarget && !hasWastedMachinePower()) endGame(true);
+  if (selectedStage === "starter"
+    ? score >= coreTarget && !hasWastedMachinePower()
+    : score >= coreTarget) endGame(true);
   else if (energy <= 0) endGame(false);
   updateUI();
 }
@@ -674,8 +725,23 @@ document.querySelectorAll(".control-pad").forEach(button => {
 ui.startButton.addEventListener("click", startGame);
 ui.restartButton.addEventListener("click", startGame);
 ui.pauseButton.addEventListener("click", togglePause);
-document.querySelectorAll(".machine-switch").forEach(button => {
-  button.addEventListener("click", () => toggleMachine(button.dataset.machine));
+ui.routingList.addEventListener("click", event => {
+  const button = event.target.closest(".machine-switch");
+  if (button) toggleMachine(button.dataset.machine);
+});
+document.querySelectorAll(".stage-choice").forEach(button => {
+  button.addEventListener("click", () => {
+    selectedStage = button.dataset.stage;
+    document.querySelectorAll(".stage-choice").forEach(choice => {
+      choice.classList.toggle("active", choice === button);
+    });
+    if (selectedStage === "medium") {
+      ui.stageDescription.textContent = "Balance 5 machines across 5 cores. Station decay is faster and three hazards patrol the facility.";
+    } else {
+      ui.stageDescription.textContent = "Collect 3 cores with the coolant pump and compressor switched off. Use only the grid inverter to avoid wasting electricity.";
+    }
+    resetGame();
+  });
 });
 
 canvas.addEventListener("pointerdown", event => {
