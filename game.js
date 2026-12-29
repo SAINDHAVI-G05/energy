@@ -29,7 +29,8 @@ const ui = {
   efficiencyText: document.getElementById("efficiencyText"),
   routingList: document.getElementById("routingList"),
   stageDescription: document.getElementById("stageDescription"),
-  stageNameText: document.getElementById("stageNameText")
+  stageNameText: document.getElementById("stageNameText"),
+  storageText: document.getElementById("storageText")
 };
 
 const WORLD = { width: 960, height: 540 };
@@ -53,6 +54,8 @@ let powerProduction = 0;
 let selectedStage = "starter";
 let routeCapacity = 3.6;
 let capacityWarning = "";
+const storageCapacity = 100;
+let emergencyStorage = 40;
 
 const player = {
   x: 480,
@@ -103,10 +106,11 @@ const rooms = [
 
 function resetGame() {
   elapsed = 0;
-  coreTarget = selectedStage === "medium" ? 5 : 3;
-  blackoutTimer = selectedStage === "medium" ? 60 : 75;
-  routeCapacity = selectedStage === "medium" ? 5.5 : 3.6;
+  coreTarget = selectedStage === "emergency" ? 7 : selectedStage === "medium" ? 5 : 3;
+  blackoutTimer = selectedStage === "emergency" ? 45 : selectedStage === "medium" ? 60 : 75;
+  routeCapacity = selectedStage === "emergency" ? 7.5 : selectedStage === "medium" ? 5.5 : 3.6;
   capacityWarning = "";
+  emergencyStorage = selectedStage === "emergency" ? 40 : 100;
   energy = 100;
   powerConsumption = 0.6;
   powerProduction = 0;
@@ -125,11 +129,25 @@ function resetGame() {
     machine.powered = index === 2;
   });
   if (ui.stageNameText) {
-    ui.stageNameText.textContent = selectedStage === "medium" ? "MEDIUM" : "STARTER";
+    ui.stageNameText.textContent = selectedStage === "emergency"
+      ? "EMERGENCY"
+      : selectedStage === "medium"
+        ? "MEDIUM"
+        : "STARTER";
   }
   updateRoutingUI();
 
-  cores = selectedStage === "medium"
+  cores = selectedStage === "emergency"
+    ? [
+        { x: 145, y: 145, radius: 10, collected: false, phase: 0 },
+        { x: 815, y: 145, radius: 10, collected: false, phase: 1.2 },
+        { x: 145, y: 470, radius: 10, collected: false, phase: 2.4 },
+        { x: 815, y: 470, radius: 10, collected: false, phase: 3.6 },
+        { x: 480, y: 470, radius: 10, collected: false, phase: 4.8 },
+        { x: 480, y: 210, radius: 10, collected: false, phase: 6 },
+        { x: 480, y: 390, radius: 10, collected: false, phase: 7.2 }
+      ]
+    : selectedStage === "medium"
     ? [
         { x: 145, y: 145, radius: 10, collected: false, phase: 0 },
         { x: 815, y: 145, radius: 10, collected: false, phase: 1.2 },
@@ -143,7 +161,14 @@ function resetGame() {
         { x: 480, y: 470, radius: 10, collected: false, phase: 2.4 }
       ];
 
-  hazards = selectedStage === "medium"
+  hazards = selectedStage === "emergency"
+    ? [
+        { x: 365, y: 262, radius: 18, vx: 48, vy: 0, range: 92, originX: 365 },
+        { x: 595, y: 350, radius: 18, vx: 0, vy: -44, range: 78, originY: 350 },
+        { x: 480, y: 245, radius: 18, vx: 38, vy: 38, range: 58, originX: 480, originY: 245 },
+        { x: 220, y: 420, radius: 14, vx: 30, vy: -30, range: 48, originX: 220, originY: 420 }
+      ]
+    : selectedStage === "medium"
     ? [
         { x: 365, y: 262, radius: 16, vx: 42, vy: 0, range: 88, originX: 365 },
         { x: 595, y: 350, radius: 16, vx: 0, vy: -38, range: 70, originY: 350 },
@@ -172,8 +197,10 @@ function endGame(won) {
   ui.endTitle.textContent = won ? "GRID SAVED" : "GRID COLLAPSED";
   const wastedPower = machines.some(machine => machine.id !== "grid" && machine.powered);
   ui.endMessage.textContent = won
-    ? selectedStage === "medium"
-      ? `Medium grid restored. ${score} cores recovered with ${Math.ceil(energy)}% reserve remaining.`
+    ? selectedStage === "emergency"
+      ? `Emergency storage stabilized. ${score} cores recovered with ${Math.ceil(emergencyStorage)}% battery remaining.`
+      : selectedStage === "medium"
+        ? `Medium grid restored. ${score} cores recovered with ${Math.ceil(energy)}% reserve remaining.`
       : wastedPower
         ? "Task complete, but turn off the coolant pump and compressor to finish efficiently."
         : `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining and no wasted electricity.`
@@ -283,7 +310,13 @@ function updateUI() {
   ui.stationText.textContent = averageIntegrity >= 70 ? "ONLINE" : averageIntegrity >= 35 ? "UNSTABLE" : "CRITICAL";
   ui.consumptionText.textContent = `${powerConsumption.toFixed(1)} / SEC`;
   updateRoutingUI();
-  if (selectedStage === "medium") {
+  if (ui.storageText) {
+    ui.storageText.textContent = `${Math.ceil(emergencyStorage)} / ${storageCapacity}`;
+  }
+  if (selectedStage === "emergency") {
+    ui.efficiencyText.textContent = `STORAGE ${Math.ceil(emergencyStorage)}%`;
+    ui.efficiencyText.style.color = emergencyStorage <= 15 ? "#ff6b52" : "#66d9cf";
+  } else if (selectedStage === "medium") {
     ui.efficiencyText.textContent = `${machines.filter(machine => machine.powered).length} / 5 MACHINES`;
     ui.efficiencyText.style.color = "#66d9cf";
   } else {
@@ -354,7 +387,7 @@ function update(dt) {
 
   player.nearStation = null;
   stations.forEach(station => {
-    const decayRate = selectedStage === "medium" ? 0.34 : 0.16;
+    const decayRate = selectedStage === "emergency" ? 0.52 : selectedStage === "medium" ? 0.34 : 0.16;
     let stationDecay = decayRate;
     if (machines.find(machine => machine.id === "pump")?.powered) stationDecay -= 0.08;
     if (machines.find(machine => machine.id === "reactor")?.powered) stationDecay -= 0.12;
@@ -378,7 +411,19 @@ function update(dt) {
   }
 
   const netPower = powerProduction - powerConsumption;
-  energy = Math.max(0, Math.min(reserveCapacity, energy + netPower * dt));
+  if (selectedStage === "emergency") {
+    if (netPower < 0 && emergencyStorage > 0) {
+      emergencyStorage = Math.max(0, emergencyStorage + netPower * 1.25 * dt);
+      energy = Math.max(0, Math.min(reserveCapacity, energy + netPower * 0.15 * dt));
+    } else if (netPower > 0) {
+      emergencyStorage = Math.min(storageCapacity, emergencyStorage + netPower * 0.55 * dt);
+      energy = Math.max(0, Math.min(reserveCapacity, energy + netPower * 0.35 * dt));
+    } else {
+      energy = Math.max(0, Math.min(reserveCapacity, energy + netPower * dt));
+    }
+  } else {
+    energy = Math.max(0, Math.min(reserveCapacity, energy + netPower * dt));
+  }
 
   if (player.nearStation) {
     ui.interactionPrompt.classList.remove("hidden");
@@ -399,6 +444,9 @@ function update(dt) {
         core.collected = true;
         score++;
         energy = Math.min(100, energy + 15);
+        if (selectedStage === "emergency") {
+          emergencyStorage = Math.min(storageCapacity, emergencyStorage + 18);
+        }
         screenShake = 8;
         for (let i = 0; i < 18; i++) {
           particles.push({
@@ -780,7 +828,9 @@ document.querySelectorAll(".stage-choice").forEach(button => {
     document.querySelectorAll(".stage-choice").forEach(choice => {
       choice.classList.toggle("active", choice === button);
     });
-    if (selectedStage === "medium") {
+    if (selectedStage === "emergency") {
+      ui.stageDescription.textContent = "Survive 45 seconds with only 40% emergency storage. Collect 7 cores, protect the battery, and avoid four electrical hazards.";
+    } else if (selectedStage === "medium") {
       ui.stageDescription.textContent = "Balance 5 machines across 5 cores. Station decay is faster and three hazards patrol the facility.";
     } else {
       ui.stageDescription.textContent = "Collect 3 cores with the coolant pump and compressor switched off. Use only the grid inverter to avoid wasting electricity.";
