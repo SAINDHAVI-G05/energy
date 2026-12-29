@@ -32,7 +32,8 @@ const ui = {
   routingList: document.getElementById("routingList"),
   stageDescription: document.getElementById("stageDescription"),
   stageNameText: document.getElementById("stageNameText"),
-  storageText: document.getElementById("storageText")
+  storageText: document.getElementById("storageText"),
+  rewardText: document.getElementById("rewardText")
 };
 
 const WORLD = { width: 960, height: 540 };
@@ -60,6 +61,7 @@ const storageCapacity = 100;
 let emergencyStorage = 40;
 let nextPowerFailure = 18;
 let failedMachineId = null;
+let efficiencyScore = 0;
 
 const player = {
   x: 480,
@@ -113,6 +115,7 @@ const rooms = [
 
 function resetGame() {
   elapsed = 0;
+  efficiencyScore = 0;
   coreTarget = selectedStage === "emergency" ? 7 : selectedStage === "medium" ? 5 : 3;
   blackoutTimer = selectedStage === "emergency" ? 45 : selectedStage === "medium" ? 60 : 75;
   routeCapacity = selectedStage === "emergency" ? 7.5 : selectedStage === "medium" ? 5.5 : 3.6;
@@ -204,17 +207,24 @@ function startGame() {
 function endGame(won) {
   if (state !== "playing") return;
   state = won ? "won" : "lost";
+  const remainingReserve = selectedStage === "emergency"
+    ? emergencyStorage
+    : energy;
+  const rewardPoints = won
+    ? Math.ceil(remainingReserve * 10 + score * 100)
+    : 0;
+  efficiencyScore = rewardPoints;
   ui.endEyebrow.textContent = won ? "Sector 7 stabilized" : "Sector 7 emergency";
   ui.endTitle.textContent = won ? "GRID SAVED" : "GRID COLLAPSED";
   const wastedPower = machines.some(machine => machine.id !== "grid" && machine.powered);
   ui.endMessage.textContent = won
     ? selectedStage === "emergency"
-      ? `Emergency storage stabilized. ${score} cores recovered with ${Math.ceil(emergencyStorage)}% battery remaining.`
+      ? `Emergency storage stabilized. ${score} cores recovered with ${Math.ceil(emergencyStorage)}% battery remaining. Efficiency reward: +${rewardPoints}.`
       : selectedStage === "medium"
-        ? `Medium grid restored. ${score} cores recovered with ${Math.ceil(energy)}% reserve remaining.`
+        ? `Medium grid restored. ${score} cores recovered with ${Math.ceil(energy)}% reserve remaining. Efficiency reward: +${rewardPoints}.`
       : wastedPower
         ? "Task complete, but turn off the coolant pump and compressor to finish efficiently."
-        : `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining and no wasted electricity.`
+        : `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining and no wasted electricity. Efficiency reward: +${rewardPoints}.`
     : blackoutTimer <= 0
       ? "The survival timer expired before the grid was restored."
       : "Your reserve ran out before the grid was restored.";
@@ -382,6 +392,11 @@ function updateUI() {
   updateRoutingUI();
   if (ui.storageText) {
     ui.storageText.textContent = `${Math.ceil(emergencyStorage)} / ${storageCapacity}`;
+  }
+  if (ui.rewardText) {
+    const liveReserve = selectedStage === "emergency" ? emergencyStorage : energy;
+    const liveReward = score * 100 + Math.max(0, Math.floor(liveReserve * 2));
+    ui.rewardText.textContent = `+${efficiencyScore > 0 ? efficiencyScore : liveReward}`;
   }
   if (selectedStage === "emergency") {
     ui.efficiencyText.textContent = `STORAGE ${Math.ceil(emergencyStorage)}%`;
