@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gridlock — Energy Survival</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div>
+            <p class="eyebrow">Sector 7 survival protocol</p>
+            <h1>GRIDLOCK</h1>
+          </div>
+        </div>
+        <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game">
+          <span id="pauseIcon">Ⅱ</span>
+        </button>
+      </header>
+
+      <section class="game-stage" aria-label="Gridlock game">
+        <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+        <div class="hud">
+          <div class="hud-block energy-block">
+            <div class="hud-label">
+              <span>POWER</span>
+              <strong id="energyText">100%</strong>
+            </div>
+            <div class="meter">
+              <div id="energyBar" class="meter-fill energy-fill"></div>
+            </div>
+          </div>
+
+          <div class="hud-block timer-block">
+            <span class="hud-label">NEXT BLACKOUT</span>
+            <strong id="timerText">00:45</strong>
+          </div>
+
+          <div class="hud-block score-block">
+            <span class="hud-label">CORES</span>
+            <strong id="scoreText">0 / 5</strong>
+          </div>
+        </div>
+
+        <div id="statusBanner" class="status-banner">
+          <span id="statusDot" class="status-dot"></span>
+          <span id="statusText">GRID STATUS: STABLE</span>
+        </div>
+
+        <div id="startOverlay" class="overlay">
+          <div class="overlay-card">
+            <p class="eyebrow">Sector 7 emergency</p>
+            <h2>THE GRID IS FAILING</h2>
+            <p>Recover 5 energy cores before the grid collapses.</p>
+            <button id="startButton" class="primary-button" type="button">START SURVIVAL</button>
+            <div class="key-guide">
+              <span><kbd>WASD</kbd> MOVE</span>
+              <span><kbd>SHIFT</kbd> BOOST</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="gameOverlay" class="overlay hidden">
+          <div class="overlay-card">
+            <p id="endEyebrow" class="eyebrow">Sector 7</p>
+            <h2 id="endTitle">GRID COLLAPSED</h2>
+            <p id="endMessage">Your reserve ran out.</p>
+            <button id="restartButton" class="primary-button" type="button">TRY AGAIN</button>
+          </div>
+        </div>
+
+        <div class="controls" aria-label="Touch controls">
+          <button class="control-pad up" data-key="w" type="button" aria-label="Move up">▲</button>
+          <button class="control-pad left" data-key="a" type="button" aria-label="Move left">◀</button>
+          <button class="control-pad down" data-key="s" type="button" aria-label="Move down">▼</button>
+          <button class="control-pad right" data-key="d" type="button" aria-label="Move right">▶</button>
+        </div>
+      </section>
+    </main>
+    <script src="game.js"></script>
+  </body>
+</html>
