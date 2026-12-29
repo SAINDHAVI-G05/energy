@@ -66,6 +66,22 @@
           <span id="statusText">GRID STATUS: STABLE</span>
         </div>
 
+        <aside class="routing-panel" aria-label="Electrical routing">
+          <div class="routing-heading">
+            <span>ELECTRIC ROUTING</span>
+            <strong id="routingLoad">0.0 MW</strong>
+          </div>
+          <button class="machine-switch" type="button" data-machine="pump">
+            <span>01 COOLANT PUMP</span><strong>OFF</strong>
+          </button>
+          <button class="machine-switch" type="button" data-machine="compressor">
+            <span>02 AIR COMPRESSOR</span><strong>OFF</strong>
+          </button>
+          <button class="machine-switch" type="button" data-machine="grid">
+            <span>03 GRID INVERTER</span><strong>OFF</strong>
+          </button>
+        </aside>
+
         <div id="interactionPrompt" class="interaction-prompt hidden">
           <kbd>E</kbd>
           <div>

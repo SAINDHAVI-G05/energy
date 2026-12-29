@@ -23,7 +23,8 @@ const ui = {
   startButton: document.getElementById("startButton"),
   restartButton: document.getElementById("restartButton"),
   pauseButton: document.getElementById("pauseButton"),
-  pauseIcon: document.getElementById("pauseIcon")
+  pauseIcon: document.getElementById("pauseIcon"),
+  routingLoad: document.getElementById("routingLoad")
 };
 
 const WORLD = { width: 960, height: 540 };
@@ -68,9 +69,15 @@ const obstacles = [
   { x: 644, y: 48, w: 18, h: 208, type: "wall" },
   { x: 298, y: 284, w: 18, h: 208, type: "wall" },
   { x: 644, y: 284, w: 18, h: 208, type: "wall" },
-  { x: 330, y: 260, w: 86, h: 58, type: "machine" },
-  { x: 544, y: 260, w: 86, h: 58, type: "machine" },
-  { x: 438, y: 338, w: 84, h: 34, type: "machine" }
+  { x: 330, y: 260, w: 86, h: 58, type: "machine", machineId: "pump" },
+  { x: 544, y: 260, w: 86, h: 58, type: "machine", machineId: "compressor" },
+  { x: 438, y: 338, w: 84, h: 34, type: "machine", machineId: "grid" }
+];
+
+const machines = [
+  { id: "pump", name: "Coolant Pump", load: 0.8, powered: false },
+  { id: "compressor", name: "Air Compressor", load: 1.2, powered: false },
+  { id: "grid", name: "Grid Inverter", load: 1.6, powered: true }
 ];
 
 const rooms = [
@@ -99,6 +106,10 @@ function resetGame() {
   paused = false;
   ui.pauseIcon.textContent = "Ⅱ";
   stations.forEach(station => { station.integrity = 100; });
+  machines[0].powered = false;
+  machines[1].powered = false;
+  machines[2].powered = true;
+  updateRoutingUI();
 
   cores = [
     { x: 145, y: 145, radius: 10, collected: false, phase: 0 },
@@ -139,6 +150,25 @@ function togglePause() {
   ui.pauseIcon.textContent = paused ? "▶" : "Ⅱ";
 }
 
+function updateRoutingUI() {
+  let routeLoad = 0;
+  document.querySelectorAll(".machine-switch").forEach(button => {
+    const machine = machines.find(item => item.id === button.dataset.machine);
+    const active = machine ? machine.powered : false;
+    button.classList.toggle("active", active);
+    button.querySelector("strong").textContent = active ? "ON" : "OFF";
+    if (active) routeLoad += machine.load;
+  });
+  if (ui.routingLoad) ui.routingLoad.textContent = `${routeLoad.toFixed(1)} MW`;
+}
+
+function toggleMachine(machineId) {
+  const machine = machines.find(item => item.id === machineId);
+  if (!machine) return;
+  machine.powered = !machine.powered;
+  updateRoutingUI();
+}
+
 function updateUI() {
   const energyValue = Math.max(0, Math.ceil(energy));
   ui.energyText.textContent = `${energyValue}%`;
@@ -153,6 +183,7 @@ function updateUI() {
   const averageIntegrity = stations.reduce((sum, station) => sum + station.integrity, 0) / stations.length;
   ui.stationText.textContent = averageIntegrity >= 70 ? "ONLINE" : averageIntegrity >= 35 ? "UNSTABLE" : "CRITICAL";
   ui.consumptionText.textContent = `${powerConsumption.toFixed(1)} / SEC`;
+  updateRoutingUI();
 
   if (energyValue <= 25) {
     ui.statusText.textContent = "GRID STATUS: CRITICAL";
@@ -211,6 +242,7 @@ function update(dt) {
   powerProduction = 0;
   if (moving) powerConsumption += 0.35;
   if (boosting) powerConsumption += 2.2;
+  powerConsumption += machines.reduce((sum, machine) => sum + (machine.powered ? machine.load : 0), 0);
 
   const nextX = player.x + dx * speed * dt;
   const nextY = player.y + dy * speed * dt;
@@ -381,10 +413,12 @@ function drawObstacles() {
     ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
 
     if (rect.type === "machine") {
+      const machine = machines.find(item => item.id === rect.machineId);
+      const powered = machine ? machine.powered : false;
       ctx.fillStyle = "#111916";
       ctx.fillRect(rect.x + 8, rect.y + 8, rect.w - 16, rect.h - 16);
-      ctx.fillStyle = "#66d9cf";
-      ctx.shadowColor = "#66d9cf";
+      ctx.fillStyle = powered ? "#66d9cf" : "#6f7d78";
+      ctx.shadowColor = powered ? "#66d9cf" : "transparent";
       ctx.shadowBlur = 8;
       ctx.fillRect(rect.x + 14, rect.y + 14, 8, 8);
       ctx.fillRect(rect.x + rect.w - 22, rect.y + 14, 8, 8);
@@ -625,6 +659,24 @@ document.querySelectorAll(".control-pad").forEach(button => {
 ui.startButton.addEventListener("click", startGame);
 ui.restartButton.addEventListener("click", startGame);
 ui.pauseButton.addEventListener("click", togglePause);
+document.querySelectorAll(".machine-switch").forEach(button => {
+  button.addEventListener("click", () => toggleMachine(button.dataset.machine));
+});
+
+canvas.addEventListener("pointerdown", event => {
+  if (state !== "playing") return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left) * (WORLD.width / rect.width);
+  const y = (event.clientY - rect.top) * (WORLD.height / rect.height);
+  const machineObstacle = obstacles.find(rectItem =>
+    rectItem.type === "machine" &&
+    x >= rectItem.x &&
+    x <= rectItem.x + rectItem.w &&
+    y >= rectItem.y &&
+    y <= rectItem.y + rectItem.h
+  );
+  if (machineObstacle) toggleMachine(machineObstacle.machineId);
+});
 
 resetGame();
 draw();
