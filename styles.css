@@ -219,6 +219,29 @@ canvas {
   font-size: 9px;
 }
 
+.capacity-warning {
+  min-height: 18px;
+  border-radius: 2px;
+  background: rgba(102, 217, 207, 0.08);
+  color: #66d9cf;
+  margin-bottom: 4px;
+  padding: 4px 6px;
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.capacity-warning.caution {
+  background: rgba(255, 184, 77, 0.10);
+  color: #ffb84d;
+}
+
+.capacity-warning.warning {
+  background: rgba(255, 107, 82, 0.12);
+  color: #ff6b52;
+}
+
 .machine-switch {
   width: 100%;
   height: 34px;

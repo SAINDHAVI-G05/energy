@@ -25,6 +25,7 @@ const ui = {
   pauseButton: document.getElementById("pauseButton"),
   pauseIcon: document.getElementById("pauseIcon"),
   routingLoad: document.getElementById("routingLoad"),
+  capacityWarning: document.getElementById("capacityWarning"),
   efficiencyText: document.getElementById("efficiencyText"),
   routingList: document.getElementById("routingList"),
   stageDescription: document.getElementById("stageDescription"),
@@ -50,6 +51,8 @@ let coreTarget = 3;
 let powerConsumption = 0.6;
 let powerProduction = 0;
 let selectedStage = "starter";
+let routeCapacity = 3.6;
+let capacityWarning = "";
 
 const player = {
   x: 480,
@@ -102,6 +105,8 @@ function resetGame() {
   elapsed = 0;
   coreTarget = selectedStage === "medium" ? 5 : 3;
   blackoutTimer = selectedStage === "medium" ? 60 : 75;
+  routeCapacity = selectedStage === "medium" ? 5.5 : 3.6;
+  capacityWarning = "";
   energy = 100;
   powerConsumption = 0.6;
   powerProduction = 0;
@@ -217,16 +222,46 @@ function updateRoutingUI() {
   machines.forEach(machine => {
     if (machine.powered) routeLoad += machine.load;
   });
-  if (ui.routingLoad) ui.routingLoad.textContent = `${routeLoad.toFixed(1)} MW`;
+  if (ui.routingLoad) {
+    ui.routingLoad.textContent = `${routeLoad.toFixed(1)} / ${routeCapacity.toFixed(1)} MW`;
+    ui.routingLoad.style.color = routeLoad > routeCapacity
+      ? "#ff6b52"
+      : routeLoad >= routeCapacity * 0.85
+        ? "#ffb84d"
+        : "#66d9cf";
+  }
+  if (ui.capacityWarning) {
+    const routeLoad = machines.reduce((sum, machine) => sum + (machine.powered ? machine.load : 0), 0);
+    ui.capacityWarning.textContent = capacityWarning || (routeLoad >= routeCapacity
+      ? "AT GRID LIMIT"
+      : routeLoad >= routeCapacity * 0.85
+        ? "GRID UNDER HIGH LOAD"
+        : "WITHIN GRID LIMIT");
+    ui.capacityWarning.className = "capacity-warning" + (capacityWarning || routeLoad >= routeCapacity
+      ? " warning"
+      : routeLoad >= routeCapacity * 0.85
+        ? " caution"
+        : "");
+  }
 }
 
 function toggleMachine(machineId) {
   const machine = machines.find(item => item.id === machineId);
   if (!machine) return;
+  if (!machine.powered) {
+    const activeLoad = machines.reduce((sum, item) => sum + (item.powered ? item.load : 0), 0);
+    if (activeLoad + machine.load > routeCapacity) {
+      capacityWarning = `${machine.name} needs ${machine.load.toFixed(1)} MW — budget full`;
+      if (state === "playing") screenShake = 6;
+      updateRoutingUI();
+      return;
+    }
+  }
   machine.powered = !machine.powered;
   if (machine.powered && state === "playing") {
     energy = Math.max(0, energy - machine.activationCost);
   }
+  capacityWarning = "";
   updateRoutingUI();
 }
 
@@ -310,6 +345,7 @@ function update(dt) {
   if (moving) powerConsumption += 0.35;
   if (boosting) powerConsumption += 2.2;
   powerConsumption += machines.reduce((sum, machine) => sum + (machine.powered ? machine.load : 0), 0);
+  if (machines.find(machine => machine.id === "elevator")?.powered) powerConsumption -= 0.25;
 
   const nextX = player.x + dx * speed * dt;
   const nextY = player.y + dy * speed * dt;
@@ -319,7 +355,10 @@ function update(dt) {
   player.nearStation = null;
   stations.forEach(station => {
     const decayRate = selectedStage === "medium" ? 0.34 : 0.16;
-    station.integrity = Math.max(0, station.integrity - decayRate * dt);
+    let stationDecay = decayRate;
+    if (machines.find(machine => machine.id === "pump")?.powered) stationDecay -= 0.08;
+    if (machines.find(machine => machine.id === "reactor")?.powered) stationDecay -= 0.12;
+    station.integrity = Math.max(0, station.integrity - Math.max(0.04, stationDecay) * dt);
 
     const distance = Math.hypot(player.x - station.x, player.y - station.y);
     if (distance < station.radius + player.radius + 16) {
@@ -329,6 +368,8 @@ function update(dt) {
       powerProduction += selectedStage === "medium" ? 0.55 : 0.7;
     }
   });
+  if (machines.find(machine => machine.id === "compressor")?.powered) powerProduction += 0.35;
+  if (machines.find(machine => machine.id === "grid")?.powered) powerProduction += 0.25;
 
   player.managing = Boolean(player.nearStation && keys.e && energy > 5);
   if (player.managing) {
