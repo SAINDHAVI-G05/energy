@@ -276,6 +276,13 @@ canvas {
   font-weight: 800;
 }
 
+.priority-label {
+  color: #ffb84d;
+  font-size: 6px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
 .machine-switch strong {
   min-width: 34px;
   border-radius: 2px;

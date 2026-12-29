@@ -88,11 +88,14 @@ const obstacles = [
 ];
 
 const machines = [
-  { id: "pump", name: "Coolant Pump", load: 0.8, activationCost: 4, powered: false },
-  { id: "compressor", name: "Air Compressor", load: 1.2, activationCost: 6, powered: false },
-  { id: "grid", name: "Grid Inverter", load: 1.6, activationCost: 8, powered: true },
-  { id: "reactor", name: "Reactor Cooler", load: 2.0, activationCost: 10, powered: false },
-  { id: "elevator", name: "Service Elevator", load: 1.4, activationCost: 7, powered: false }
+  { id: "oxygen", name: "Oxygen System", load: 1.0, activationCost: 5, powered: true, priority: 1 },
+  { id: "lights", name: "Emergency Lights", load: 0.6, activationCost: 3, powered: true, priority: 2 },
+  { id: "security", name: "Security Systems", load: 1.4, activationCost: 7, powered: true, priority: 3 },
+  { id: "pump", name: "Coolant Pump", load: 0.8, activationCost: 4, powered: false, priority: 4 },
+  { id: "compressor", name: "Air Compressor", load: 1.2, activationCost: 6, powered: false, priority: 5 },
+  { id: "grid", name: "Grid Inverter", load: 1.6, activationCost: 8, powered: true, priority: 3 },
+  { id: "reactor", name: "Reactor Cooler", load: 2.0, activationCost: 10, powered: false, priority: 4 },
+  { id: "elevator", name: "Service Elevator", load: 1.4, activationCost: 7, powered: false, priority: 6 }
 ];
 
 const rooms = [
@@ -125,8 +128,8 @@ function resetGame() {
   paused = false;
   ui.pauseIcon.textContent = "Ⅱ";
   stations.forEach(station => { station.integrity = 100; });
-  machines.forEach((machine, index) => {
-    machine.powered = index === 2;
+  machines.forEach(machine => {
+    machine.powered = ["oxygen", "lights", "security", "grid"].includes(machine.id);
   });
   if (ui.stageNameText) {
     ui.stageNameText.textContent = selectedStage === "emergency"
@@ -211,7 +214,9 @@ function endGame(won) {
 }
 
 function hasWastedMachinePower() {
-  return machines.some(machine => machine.id !== "grid" && machine.powered);
+  return machines.some(machine =>
+    ["pump", "compressor", "reactor", "elevator"].includes(machine.id) && machine.powered
+  );
 }
 
 function togglePause() {
@@ -223,7 +228,11 @@ function togglePause() {
 function updateRoutingUI() {
   let routeLoad = 0;
   if (ui.routingList) {
-    const visibleMachines = machines.slice(0, selectedStage === "medium" ? 5 : 3);
+    const visibleMachines = selectedStage === "emergency"
+      ? [...machines].sort((a, b) => a.priority - b.priority)
+      : selectedStage === "medium"
+        ? machines.slice(0, 5)
+        : machines.filter(machine => ["oxygen", "lights", "security"].includes(machine.id));
     if (ui.routingList.dataset.stage !== selectedStage) {
       ui.routingList.innerHTML = visibleMachines
         .map((machine, index) => `
@@ -232,6 +241,7 @@ function updateRoutingUI() {
             data-machine="${machine.id}">
             <span>${String(index + 1).padStart(2, "0")} ${machine.name.toUpperCase()}
               <small class="switch-cost">${machine.load.toFixed(1)} MW</small>
+              <small class="priority-label">P${machine.priority} ${machine.priority <= 3 ? "CRITICAL" : "SHEDDABLE"}</small>
             </span>
             <span class="toggle-track" aria-hidden="true"><span class="toggle-knob"></span></span>
           </button>
@@ -275,6 +285,11 @@ function updateRoutingUI() {
 function toggleMachine(machineId) {
   const machine = machines.find(item => item.id === machineId);
   if (!machine) return;
+  if (selectedStage === "emergency" && machine.priority <= 3) {
+    capacityWarning = `${machine.name} is protected by emergency priority`;
+    updateRoutingUI();
+    return;
+  }
   if (!machine.powered) {
     const activeLoad = machines.reduce((sum, item) => sum + (item.powered ? item.load : 0), 0);
     if (activeLoad + machine.load > routeCapacity) {
@@ -377,6 +392,11 @@ function update(dt) {
   powerProduction = 0;
   if (moving) powerConsumption += 0.35;
   if (boosting) powerConsumption += 2.2;
+  if (selectedStage === "emergency" && emergencyStorage <= 20) {
+    machines.forEach(machine => {
+      if (machine.priority >= 4) machine.powered = false;
+    });
+  }
   powerConsumption += machines.reduce((sum, machine) => sum + (machine.powered ? machine.load : 0), 0);
   if (machines.find(machine => machine.id === "elevator")?.powered) powerConsumption -= 0.25;
 
@@ -829,7 +849,7 @@ document.querySelectorAll(".stage-choice").forEach(button => {
       choice.classList.toggle("active", choice === button);
     });
     if (selectedStage === "emergency") {
-      ui.stageDescription.textContent = "Survive 45 seconds with only 40% emergency storage. Collect 7 cores, protect the battery, and avoid four electrical hazards.";
+      ui.stageDescription.textContent = "Prioritize oxygen, lights, and security. Noncritical systems automatically shed below 20% storage. Collect 7 cores in 45 seconds.";
     } else if (selectedStage === "medium") {
       ui.stageDescription.textContent = "Balance 5 machines across 5 cores. Station decay is faster and three hazards patrol the facility.";
     } else {
