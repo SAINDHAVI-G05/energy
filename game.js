@@ -151,6 +151,9 @@ function resetGame() {
         ? "MEDIUM"
         : "STARTER";
   }
+  document.querySelectorAll(".stage-choice").forEach(choice => {
+    choice.classList.toggle("active", choice.dataset.stage === selectedStage);
+  });
   updateRoutingUI();
 
   cores = selectedStage === "emergency"
@@ -218,6 +221,13 @@ function endGame(won) {
   efficiencyScore = rewardPoints;
   ui.endEyebrow.textContent = won ? "Sector 7 stabilized" : "Sector 7 emergency";
   ui.endTitle.textContent = won ? "GRID SAVED" : "GRID COLLAPSED";
+  ui.restartButton.textContent = won
+    ? selectedStage === "starter"
+      ? "PLAY MEDIUM STAGE"
+      : selectedStage === "medium"
+        ? "PLAY EMERGENCY STAGE"
+        : "PLAY AGAIN"
+    : "TRY AGAIN";
   const wastedPower = machines.some(machine => machine.id !== "grid" && machine.powered);
   ui.endMessage.textContent = won
     ? selectedStage === "emergency"
@@ -227,9 +237,13 @@ function endGame(won) {
       : wastedPower
         ? "Task complete, but turn off the coolant pump and compressor to finish efficiently."
         : `You recovered ${score} cores with ${Math.ceil(energy)}% power remaining and no wasted electricity. Efficiency reward: +${rewardPoints}.`
-    : blackoutTimer <= 0
-      ? "The survival timer expired before the grid was restored."
-      : "Your reserve ran out before the grid was restored.";
+    : selectedStage === "emergency" && emergencyStorage <= 0
+      ? "Emergency battery storage reached 0%. The facility could not be sustained."
+      : blackoutTimer <= 0
+        ? "The survival timer expired before all required cores were recovered."
+        : energy <= 0
+          ? "The power reserve reached 0%. The grid collapsed."
+          : "The grid could not satisfy all stage requirements.";
   ui.gameOverlay.classList.remove("hidden");
 }
 
@@ -622,10 +636,21 @@ function update(dt) {
     return particle.life > 0;
   });
 
-  if (selectedStage === "starter"
-    ? score >= coreTarget && !hasWastedMachinePower()
-    : score >= coreTarget) endGame(true);
-  else if (energy <= 0 || blackoutTimer <= 0) endGame(false);
+  let completed = false;
+  if (selectedStage === "starter") {
+    completed = score >= coreTarget && !hasWastedMachinePower();
+  } else if (selectedStage === "emergency") {
+    completed = score >= coreTarget && emergencyStorage > 0;
+  } else {
+    completed = score >= coreTarget;
+  }
+
+  if (completed) {
+    endGame(true);
+  } else if (energy <= 0 || blackoutTimer <= 0 ||
+      (selectedStage === "emergency" && emergencyStorage <= 0)) {
+    endGame(false);
+  }
   updateUI();
 }
 
@@ -958,7 +983,16 @@ document.querySelectorAll(".control-pad").forEach(button => {
 });
 
 ui.startButton.addEventListener("click", startGame);
-ui.restartButton.addEventListener("click", startGame);
+ui.restartButton.addEventListener("click", () => {
+  if (state === "won") {
+    if (selectedStage === "starter") {
+      selectedStage = "medium";
+    } else if (selectedStage === "medium") {
+      selectedStage = "emergency";
+    }
+  }
+  startGame();
+});
 ui.pauseButton.addEventListener("click", togglePause);
 ui.routingList.addEventListener("click", event => {
   const button = event.target.closest(".machine-switch");
