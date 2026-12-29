@@ -11,6 +11,7 @@ const ui = {
   statusText: document.getElementById("statusText"),
   statusDot: document.getElementById("statusDot"),
   stationText: document.getElementById("stationText"),
+  consumptionText: document.getElementById("consumptionText"),
   interactionPrompt: document.getElementById("interactionPrompt"),
   interactionTitle: document.getElementById("interactionTitle"),
   interactionDetail: document.getElementById("interactionDetail"),
@@ -39,6 +40,9 @@ let particles = [];
 let cores = [];
 let hazards = [];
 let pulse = 0;
+const reserveCapacity = 100;
+let powerConsumption = 0.6;
+let powerProduction = 0;
 
 const player = {
   x: 480,
@@ -81,6 +85,8 @@ function resetGame() {
   elapsed = 0;
   blackoutTimer = 45;
   energy = 100;
+  powerConsumption = 0.6;
+  powerProduction = 0;
   score = 0;
   screenShake = 0;
   particles = [];
@@ -149,6 +155,7 @@ function updateUI() {
   ui.scoreText.textContent = `${score} / 5`;
   const averageIntegrity = stations.reduce((sum, station) => sum + station.integrity, 0) / stations.length;
   ui.stationText.textContent = averageIntegrity >= 70 ? "ONLINE" : averageIntegrity >= 35 ? "UNSTABLE" : "CRITICAL";
+  ui.consumptionText.textContent = `${powerConsumption.toFixed(1)} / SEC`;
 
   if (energyValue <= 25) {
     ui.statusText.textContent = "GRID STATUS: CRITICAL";
@@ -203,8 +210,10 @@ function update(dt) {
 
   const boosting = (keys.shift || keys.shiftleft || keys.shiftright) && moving && energy > 5;
   const speed = boosting ? 188 : 118;
-  if (boosting) energy -= 3.2 * dt;
-  else energy -= 0.9 * dt;
+  powerConsumption = 0.6;
+  powerProduction = 0;
+  if (moving) powerConsumption += 0.35;
+  if (boosting) powerConsumption += 2.2;
 
   const nextX = player.x + dx * speed * dt;
   const nextY = player.y + dy * speed * dt;
@@ -220,15 +229,18 @@ function update(dt) {
       player.nearStation = station;
     }
     if (station.integrity > 20) {
-      energy = Math.min(100, energy + 1.25 * dt);
+      powerProduction += 0.45;
     }
   });
 
   player.managing = Boolean(player.nearStation && keys.e && energy > 5);
   if (player.managing) {
     player.nearStation.integrity = Math.min(100, player.nearStation.integrity + 18 * dt);
-    energy = Math.max(0, energy - 5 * dt);
+    powerConsumption += 4.0;
   }
+
+  const netPower = powerProduction - powerConsumption;
+  energy = Math.max(0, Math.min(reserveCapacity, energy + netPower * dt));
 
   if (player.nearStation) {
     ui.interactionPrompt.classList.remove("hidden");

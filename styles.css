@@ -112,7 +112,7 @@ canvas {
   left: 18px;
   right: 18px;
   display: grid;
-  grid-template-columns: minmax(180px, 280px) 130px 110px 130px;
+  grid-template-columns: minmax(180px, 280px) 130px 110px 130px 116px;
   gap: 10px;
   pointer-events: none;
 }
@@ -137,7 +137,9 @@ canvas {
 
 .hud-label strong,
 .timer-block strong,
-.score-block strong {
+.score-block strong,
+.station-block strong,
+.consumption-block strong {
   color: var(--white);
   font-size: 13px;
   letter-spacing: 0.08em;
@@ -149,6 +151,14 @@ canvas {
   overflow: hidden;
   border-radius: 2px;
   background: #202925;
+  position: relative;
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent calc(20% - 1px),
+    rgba(5, 12, 10, 0.8) calc(20% - 1px),
+    rgba(5, 12, 10, 0.8) 20%
+  );
 }
 
 .meter-fill {
@@ -171,7 +181,8 @@ canvas {
 
 .timer-block,
 .score-block,
-.station-block {
+.station-block,
+.consumption-block {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -389,6 +400,10 @@ kbd {
     left: 8px;
     right: 8px;
     grid-template-columns: minmax(110px, 1fr) 82px 70px 82px;
+  }
+
+  .consumption-block {
+    display: none;
   }
 
   .hud-block {
