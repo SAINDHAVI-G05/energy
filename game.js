@@ -137,11 +137,20 @@ function resetGame() {
   player.nearStation = null;
   player.nearMachine = null;
   player.managing = false;
+  player.angle = 0;
+  pulse = 0;
+  Object.keys(keys).forEach(key => { keys[key] = false; });
   paused = false;
   ui.pauseIcon.textContent = "Ⅱ";
   stations.forEach(station => { station.integrity = 100; });
   machines.forEach(machine => {
-    machine.powered = ["oxygen", "lights", "security", "grid"].includes(machine.id);
+    if (selectedStage === "starter") {
+      machine.powered = machine.id === "grid";
+    } else if (selectedStage === "medium") {
+      machine.powered = ["oxygen", "lights", "security", "grid"].includes(machine.id);
+    } else {
+      machine.powered = ["oxygen", "lights", "security", "grid"].includes(machine.id);
+    }
     machine.failed = false;
   });
   if (ui.stageNameText) {
@@ -228,7 +237,7 @@ function endGame(won) {
         ? "PLAY EMERGENCY STAGE"
         : "PLAY AGAIN"
     : "TRY AGAIN";
-  const wastedPower = machines.some(machine => machine.id !== "grid" && machine.powered);
+  const wastedPower = hasWastedMachinePower();
   ui.endMessage.textContent = won
     ? selectedStage === "emergency"
       ? `Emergency storage stabilized. ${score} cores recovered with ${Math.ceil(emergencyStorage)}% battery remaining. Efficiency reward: +${rewardPoints}.`
@@ -256,6 +265,7 @@ function hasWastedMachinePower() {
 function togglePause() {
   if (state !== "playing") return;
   paused = !paused;
+  if (paused) Object.keys(keys).forEach(key => { keys[key] = false; });
   ui.pauseIcon.textContent = paused ? "▶" : "Ⅱ";
 }
 
@@ -265,8 +275,8 @@ function updateRoutingUI() {
     const visibleMachines = selectedStage === "emergency"
       ? [...machines].sort((a, b) => a.priority - b.priority)
       : selectedStage === "medium"
-        ? machines.slice(0, 5)
-        : machines.filter(machine => ["oxygen", "lights", "security"].includes(machine.id));
+        ? machines.filter(machine => ["oxygen", "lights", "security", "grid", "pump"].includes(machine.id))
+        : machines.filter(machine => ["pump", "compressor", "grid"].includes(machine.id));
     if (ui.routingList.dataset.stage !== selectedStage) {
       ui.routingList.innerHTML = visibleMachines
         .map((machine, index) => `
@@ -328,7 +338,11 @@ function triggerRandomFailure() {
   machine.failed = true;
   machine.powered = false;
   failedMachineId = machine.id;
-  energy = Math.max(0, energy - (selectedStage === "emergency" ? 8 : 5));
+  if (selectedStage === "emergency") {
+    emergencyStorage = Math.max(0, emergencyStorage - 8);
+  } else {
+    energy = Math.max(0, energy - 5);
+  }
 
   if (selectedStage !== "starter") {
     const station = stations[Math.floor(Math.random() * stations.length)];
@@ -344,12 +358,18 @@ function triggerRandomFailure() {
 }
 
 function repairFailedSystem() {
+  if (state !== "playing" || paused) return;
   if (!failedMachineId) return;
   const machine = machines.find(item => item.id === failedMachineId);
   if (!machine) return;
   const repairCost = selectedStage === "emergency" ? 8 : 5;
-  if (energy >= repairCost) {
-    energy -= repairCost;
+  const reserveAvailable = selectedStage === "emergency" ? emergencyStorage : energy;
+  if (reserveAvailable >= repairCost) {
+    if (selectedStage === "emergency") {
+      emergencyStorage = Math.max(0, emergencyStorage - repairCost);
+    } else {
+      energy -= repairCost;
+    }
     machine.failed = false;
     machine.powered = true;
     failedMachineId = null;
@@ -360,6 +380,7 @@ function repairFailedSystem() {
 }
 
 function toggleMachine(machineId) {
+  if (state !== "playing" || paused) return;
   const machine = machines.find(item => item.id === machineId);
   if (!machine) return;
   if (machine.failed) {
@@ -615,7 +636,11 @@ function update(dt) {
 
     if (player.invulnerable <= 0 &&
         Math.hypot(player.x - hazard.x, player.y - hazard.y) < player.radius + hazard.radius) {
-      energy -= 8;
+      if (selectedStage === "emergency") {
+        emergencyStorage = Math.max(0, emergencyStorage - 12);
+      } else {
+        energy -= 8;
+      }
       player.invulnerable = 1.2;
       screenShake = 12;
       const angle = Math.atan2(player.y - hazard.y, player.x - hazard.x);
@@ -636,6 +661,13 @@ function update(dt) {
     return particle.life > 0;
   });
 
+  if ((selectedStage !== "emergency" && energy <= 0) || blackoutTimer <= 0 ||
+      (selectedStage === "emergency" && emergencyStorage <= 0)) {
+    endGame(false);
+    updateUI();
+    return;
+  }
+
   let completed = false;
   if (selectedStage === "starter") {
     completed = score >= coreTarget && !hasWastedMachinePower();
@@ -645,12 +677,7 @@ function update(dt) {
     completed = score >= coreTarget;
   }
 
-  if (completed) {
-    endGame(true);
-  } else if (energy <= 0 || blackoutTimer <= 0 ||
-      (selectedStage === "emergency" && emergencyStorage <= 0)) {
-    endGame(false);
-  }
+  if (completed) endGame(true);
   updateUI();
 }
 
@@ -959,8 +986,9 @@ window.addEventListener("keydown", event => {
   if (["w", "a", "s", "d", "e", "r", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) {
     event.preventDefault();
   }
-  keys[key] = true;
   if (key === "p" || key === "escape") togglePause();
+  if (state !== "playing" || paused) return;
+  keys[key] = true;
   if (key === "r") repairFailedSystem();
   if (key === "e" && !event.repeat && player.nearMachine) {
     toggleMachine(player.nearMachine.id);
@@ -975,7 +1003,14 @@ document.querySelectorAll(".control-pad").forEach(button => {
   const key = button.dataset.key;
   button.addEventListener("pointerdown", event => {
     event.preventDefault();
+    if (state !== "playing" || paused) return;
+    if (button.dataset.action === "repair") {
+      repairFailedSystem();
+      return;
+    }
+    if (!key) return;
     keys[key] = true;
+    if (key === "e" && player.nearMachine) toggleMachine(player.nearMachine.id);
   });
   button.addEventListener("pointerup", () => { keys[key] = false; });
   button.addEventListener("pointerleave", () => { keys[key] = false; });
@@ -1016,7 +1051,7 @@ document.querySelectorAll(".stage-choice").forEach(button => {
 });
 
 canvas.addEventListener("pointerdown", event => {
-  if (state !== "playing") return;
+  if (state !== "playing" || paused) return;
   const rect = canvas.getBoundingClientRect();
   const x = (event.clientX - rect.left) * (WORLD.width / rect.width);
   const y = (event.clientY - rect.top) * (WORLD.height / rect.height);

@@ -598,6 +598,7 @@ kbd {
 .control-pad.down { grid-column: 2; grid-row: 2; }
 .control-pad.right { grid-column: 3; grid-row: 2; }
 .control-pad.interact { grid-column: 3; grid-row: 1; font-size: 12px; font-weight: 900; }
+.control-pad.repair { grid-column: 1; grid-row: 1; font-size: 12px; font-weight: 900; }
 
 @media (max-width: 700px), (pointer: coarse) {
   body {
